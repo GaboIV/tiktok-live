@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Overlay Compacto</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        body {
+            margin: 0;
+            background: transparent;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            color: #fff;
+            overflow: hidden;
+        }
+
+        #overlay {
+            position: absolute;
+            top: max(10px, env(safe-area-inset-top));
+            left: 50%;
+            transform: translateX(-50%);
+            width: min(94vw, 390px);
+            padding: 10px 12px;
+            border: 1px solid rgba(255, 255, 255, 0.26);
+            border-radius: 8px;
+            background: rgba(0, 0, 0, 0.16);
+        }
+
+        .section {
+            margin-bottom: 8px;
+        }
+
+        .section:last-child {
+            margin-bottom: 0;
+        }
+
+        .title {
+            font-size: clamp(13px, 1.8vw, 16px);
+            font-weight: 700;
+            margin: 0 0 5px 0;
+            opacity: 0.95;
+        }
+
+        .row {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+            margin: 2px 0;
+            font-size: clamp(12px, 1.7vw, 14px);
+            line-height: 1.35;
+        }
+
+        .label {
+            color: rgba(255, 255, 255, 0.82);
+            white-space: nowrap;
+        }
+
+        .alert {
+            position: absolute;
+            bottom: max(16px, env(safe-area-inset-bottom));
+            left: 50%;
+            transform: translateX(-50%);
+            width: min(90vw, 430px);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            border-radius: 8px;
+            padding: 8px 10px;
+            text-align: center;
+            font-size: clamp(13px, 2vw, 17px);
+            font-weight: 600;
+            background: rgba(0, 0, 0, 0.2);
+            display: none;
+        }
+    </style>
+</head>
+<body>
+<div id="overlay">
+    <div class="section">
+        <p class="title">Top Fans</p>
+        <div id="list"></div>
+    </div>
+
+    <div class="section">
+        <p class="title">Estadísticas</p>
+        <div id="statsList"></div>
+    </div>
+
+    <div class="section">
+        <p class="title">Top Donadores</p>
+        <div id="giftList"></div>
+    </div>
+</div>
+
+<div id="fanAlert" class="alert"></div>
+<div id="giftAlert" class="alert"></div>
+
+<audio id="alertSound" src="alert.mp3"></audio>
+
+<script>
+    const socket = io();
+
+    const list = document.getElementById('list');
+    const statsList = document.getElementById('statsList');
+    const giftList = document.getElementById('giftList');
+    const fanAlert = document.getElementById('fanAlert');
+    const giftAlert = document.getElementById('giftAlert');
+    const alertSound = document.getElementById('alertSound');
+
+    function formatNumber(value) {
+        return new Intl.NumberFormat('es-ES').format(Number(value || 0));
+    }
+
+    socket.on('rankingUpdate', ranking => {
+        list.innerHTML = '';
+        ranking.forEach((user, index) => {
+            list.innerHTML += `<p class="row"><span>${index + 1}. ${user[0]}</span><span class="label">${formatNumber(user[1])}</span></p>`;
+        });
+    });
+
+    socket.on('statsUpdate', stats => {
+        statsList.innerHTML = `
+            <p class="row"><span>Comentarios</span><span class="label">${formatNumber(stats.totalComments)}</span></p>
+            <p class="row"><span>Usuarios</span><span class="label">${formatNumber(stats.uniqueUsers)}</span></p>
+            <p class="row"><span>Regalos</span><span class="label">${formatNumber(stats.totalGifts)}</span></p>
+            <p class="row"><span>Diamantes</span><span class="label">${formatNumber(stats.totalDiamonds)}</span></p>
+        `;
+    });
+
+    socket.on('giftRankingUpdate', ranking => {
+        giftList.innerHTML = '';
+        ranking.forEach((user, index) => {
+            giftList.innerHTML += `<p class="row"><span>${index + 1}. ${user[0]}</span><span class="label">${formatNumber(user[1])} / ${formatNumber(user[2])}</span></p>`;
+        });
+    });
+
+    socket.on('fanActive', user => {
+        fanAlert.innerText = `${user} es fan activo`;
+        fanAlert.style.display = 'block';
+        alertSound.play();
+
+        setTimeout(() => {
+            fanAlert.style.display = 'none';
+        }, 3000);
+    });
+
+    socket.on('giftAlert', payload => {
+        giftAlert.innerText = `${payload.user} envió ${payload.giftName} x${formatNumber(payload.count)} (${formatNumber(payload.diamonds)} diamantes)`;
+        giftAlert.style.display = 'block';
+        alertSound.play();
+
+        setTimeout(() => {
+            giftAlert.style.display = 'none';
+        }, 3200);
+    });
+</script>
+</body>
+</html>

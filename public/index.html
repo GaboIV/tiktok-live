@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Live Overlay Pro</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <style>
+    body {
+      margin: 0;
+      background: transparent;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      color: white;
+      overflow: hidden;
+    }
+
+    #overlay {
+      position: absolute;
+      top: max(12px, env(safe-area-inset-top));
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(92vw, 440px);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .panel {
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: rgba(0,0,0,0.12);
+      border: 1px solid rgba(255,255,255,0.16);
+      backdrop-filter: blur(4px);
+    }
+
+    .panel h3 {
+      margin: 0 0 8px 0;
+      font-size: clamp(14px, 2vw, 18px);
+      font-weight: 800;
+      letter-spacing: 0.2px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .small {
+      font-size: 12px;
+      opacity: 0.9;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.22);
+      background: rgba(0,0,0,0.15);
+      white-space: nowrap;
+    }
+
+    .row {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      margin: 4px 0;
+      font-size: clamp(13px, 1.9vw, 16px);
+      font-weight: 600;
+      line-height: 1.35;
+    }
+
+    .label { opacity: 0.9; font-weight: 800; }
+    .muted { opacity: 0.85; font-weight: 700; }
+
+    .name {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      max-width: 75%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .badge {
+      font-size: 11px;
+      font-weight: 900;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.28);
+      background: rgba(255,255,255,0.10);
+    }
+
+    .bar {
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.14);
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.14);
+    }
+
+    .bar > div {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.85);
+      transition: width 400ms ease;
+    }
+
+    .subrow {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 6px;
+      font-size: 12px;
+      opacity: 0.9;
+      font-weight: 700;
+    }
+
+    .alert {
+      position: absolute;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(92vw, 520px);
+      text-align: center;
+      font-size: clamp(16px, 2.8vw, 28px);
+      display: none;
+      font-weight: 900;
+      padding: 12px 14px;
+      border: 1px solid rgba(255, 255, 255, 0.26);
+      border-radius: 12px;
+      background: rgba(0, 0, 0, 0.22);
+      backdrop-filter: blur(6px);
+      animation: pop 260ms ease;
+    }
+
+    #mainAlert { bottom: max(86px, env(safe-area-inset-bottom)); }
+    #giftAlert { bottom: max(20px, env(safe-area-inset-bottom)); font-size: clamp(14px, 2.4vw, 22px); }
+
+    @keyframes pop {
+      from { transform: translateX(-50%) scale(0.90); opacity: 0.2; }
+      to   { transform: translateX(-50%) scale(1); opacity: 1; }
+    }
+
+    @media (max-width: 500px) {
+      #overlay { width: 94vw; gap: 8px; }
+      .panel { padding: 8px 10px; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="overlay">
+
+  <div class="panel" id="fanPanel">
+    <h3>
+      <span>👑 Fan del Día</span>
+      <span class="small" id="multTag">x1</span>
+    </h3>
+    <div class="row">
+      <span class="name" id="fanName">—</span>
+      <span class="label" id="fanPoints">0 pts</span>
+    </div>
+    <div class="bar"><div id="fanBar"></div></div>
+    <div class="subrow">
+      <span class="muted" id="fanMetaLeft">Meta: —</span>
+      <span class="muted" id="fanMetaRight">0%</span>
+    </div>
+  </div>
+
+  <div class="panel" id="rankingPanel">
+    <h3><span>🏆 Top Fans</span><span class="small">Comentarios / Pts</span></h3>
+    <div id="topFans"></div>
+  </div>
+
+  <div class="panel" id="statsPanel">
+    <h3><span>📊 Estadísticas</span><span class="small" id="totPts">0 pts</span></h3>
+    <div id="statsList"></div>
+
+    <div style="margin-top:8px">
+      <div class="row"><span>Meta Comentarios</span><span class="label" id="goalCommentsText">0 / 0</span></div>
+      <div class="bar"><div id="goalCommentsBar"></div></div>
+
+      <div style="height:8px"></div>
+
+      <div class="row"><span>Meta Diamantes</span><span class="label" id="goalDiamondsText">0 / 0</span></div>
+      <div class="bar"><div id="goalDiamondsBar"></div></div>
+    </div>
+  </div>
+
+  <div class="panel" id="giftPanel">
+    <h3><span>💎 Top Donadores</span><span class="small">💎 / 🎁</span></h3>
+    <div id="giftList"></div>
+  </div>
+
+</div>
+
+<div id="mainAlert" class="alert">Alerta</div>
+<div id="giftAlert" class="alert">Regalo</div>
+
+<audio id="alertSound" src="alert.mp3"></audio>
+
+<script>
+  const socket = io();
+
+  const topFans = document.getElementById('topFans');
+  const statsList = document.getElementById('statsList');
+  const giftList = document.getElementById('giftList');
+
+  const mainAlert = document.getElementById('mainAlert');
+  const giftAlert = document.getElementById('giftAlert');
+
+  const alertSound = document.getElementById('alertSound');
+
+  const multTag = document.getElementById('multTag');
+  const totPts = document.getElementById('totPts');
+
+  const fanName = document.getElementById('fanName');
+  const fanPoints = document.getElementById('fanPoints');
+  const fanBar = document.getElementById('fanBar');
+  const fanMetaLeft = document.getElementById('fanMetaLeft');
+  const fanMetaRight = document.getElementById('fanMetaRight');
+
+  const goalCommentsText = document.getElementById('goalCommentsText');
+  const goalCommentsBar = document.getElementById('goalCommentsBar');
+  const goalDiamondsText = document.getElementById('goalDiamondsText');
+  const goalDiamondsBar = document.getElementById('goalDiamondsBar');
+
+  function formatNumber(value) {
+    return new Intl.NumberFormat('es-ES').format(Number(value || 0));
+  }
+
+  function showAlert(el, text, ms = 3500, sound = true) {
+    el.innerText = text;
+    el.style.display = 'block';
+    if (sound) {
+      try { alertSound.currentTime = 0; alertSound.play(); } catch {}
+    }
+    setTimeout(() => el.style.display = 'none', ms);
+  }
+
+  function vipBadge(isVIP) {
+    return isVIP ? `<span class="badge">VIP</span>` : '';
+  }
+
+  socket.on('dashboard', payload => {
+    const { topChatters, topGifters, stats, fanOfTheDay, progress } = payload;
+
+    // multiplicador
+    multTag.innerText = `x${formatNumber(stats.currentMultiplier)}`;
+
+    // Fan del día (barra hacia meta comentarios por defecto)
+    if (fanOfTheDay) {
+      fanName.textContent = fanOfTheDay.displayName;
+      fanPoints.textContent = `${formatNumber(fanOfTheDay.points)} pts`;
+
+      // usa meta de comentarios como referencia visual (si quieres otra, cámbiala)
+      const pct = progress?.comments?.pct ?? 0;
+      fanBar.style.width = `${Math.round(pct * 100)}%`;
+      fanMetaLeft.textContent = `Meta comentarios: ${formatNumber(progress.comments.value)} / ${formatNumber(progress.comments.goal)}`;
+      fanMetaRight.textContent = `${Math.round(pct * 100)}%`;
+    } else {
+      fanName.textContent = '—';
+      fanPoints.textContent = '0 pts';
+      fanBar.style.width = '0%';
+      fanMetaLeft.textContent = 'Meta: —';
+      fanMetaRight.textContent = '0%';
+    }
+
+    // Top fans
+    topFans.innerHTML = '';
+    topChatters.forEach((u, i) => {
+      topFans.innerHTML += `
+        <div class="row">
+          <span class="name">${i + 1}. ${u.displayName} ${vipBadge(u.isVIP)}</span>
+          <span class="label">${formatNumber(u.comments)} / ${formatNumber(u.points)}</span>
+        </div>`;
+    });
+
+    // Stats
+    totPts.textContent = `${formatNumber(stats.totalPoints)} pts`;
+
+    statsList.innerHTML = `
+      <div class="row"><span>Comentarios</span><span class="label">${formatNumber(stats.totalComments)}</span></div>
+      <div class="row"><span>Usuarios</span><span class="label">${formatNumber(stats.uniqueUsers)}</span></div>
+      <div class="row"><span>Regalos</span><span class="label">${formatNumber(stats.totalGifts)}</span></div>
+      <div class="row"><span>Diamantes</span><span class="label">${formatNumber(stats.totalDiamonds)}</span></div>
+    `;
+
+    // Metas
+    goalCommentsText.textContent = `${formatNumber(progress.comments.value)} / ${formatNumber(progress.comments.goal)}`;
+    goalCommentsBar.style.width = `${Math.round(progress.comments.pct * 100)}%`;
+
+    goalDiamondsText.textContent = `${formatNumber(progress.diamonds.value)} / ${formatNumber(progress.diamonds.goal)}`;
+    goalDiamondsBar.style.width = `${Math.round(progress.diamonds.pct * 100)}%`;
+
+    // Top donadores
+    giftList.innerHTML = '';
+    topGifters.forEach((u, i) => {
+      giftList.innerHTML += `
+        <div class="row">
+          <span class="name">${i + 1}. ${u.displayName} ${vipBadge(u.isVIP)}</span>
+          <span class="label">${formatNumber(u.diamonds)} / ${formatNumber(u.gifts)}</span>
+        </div>`;
+    });
+  });
+
+  // Alertas
+  socket.on('fanActive', ({ user, comments, points }) => {
+    showAlert(mainAlert, `🔥 ${user} es FAN ACTIVO (${formatNumber(comments)} / ${formatNumber(points)} pts)`, 3800, true);
+  });
+
+  socket.on('streakAlert', ({ user, streak }) => {
+    showAlert(mainAlert, `⚡ ${user} lleva ${formatNumber(streak)} seguidos!`, 3200, true);
+  });
+
+  socket.on('vipAlert', ({ user, diamonds }) => {
+    showAlert(mainAlert, `⭐ ${user} es VIP (${formatNumber(diamonds)} 💎)`, 4200, true);
+  });
+
+  socket.on('goalHit', ({ type, value, goal }) => {
+    if (type === 'comments') showAlert(mainAlert, `🎉 META LOGRADA: ${formatNumber(value)} comentarios!`, 4500, true);
+    if (type === 'diamonds') showAlert(mainAlert, `💎 META LOGRADA: ${formatNumber(value)} diamantes!`, 4500, true);
+  });
+
+  socket.on('multiplier', ({ value, active, durationSeconds }) => {
+    if (active) {
+      showAlert(mainAlert, `🔥 MULTIPLICADOR x${formatNumber(value)} por ${formatNumber(durationSeconds)}s`, 3000, true);
+    } else {
+      showAlert(mainAlert, `✅ Multiplicador normal`, 1800, false);
+    }
+  });
+
+  socket.on('giftAlert', payload => {
+    const pts = payload.points ? ` +${formatNumber(payload.points)} pts` : '';
+    showAlert(giftAlert,
+      `🎁 ${payload.user}: ${payload.giftName} x${formatNumber(payload.count)} (${formatNumber(payload.diamonds)} 💎)${pts}`,
+      3600,
+      true
+    );
+  });
+</script>
+
+</body>
+</html>

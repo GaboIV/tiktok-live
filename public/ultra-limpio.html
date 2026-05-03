@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Overlay Ultra Limpio</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        body {
+            margin: 0;
+            background: transparent;
+            font-family: 'Segoe UI', Arial, sans-serif;
+            color: #fff;
+            overflow: hidden;
+        }
+
+        #overlay {
+            position: absolute;
+            top: max(10px, env(safe-area-inset-top));
+            left: 50%;
+            transform: translateX(-50%);
+            width: min(94vw, 460px);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .block {
+            padding: 0;
+        }
+
+        .title {
+            margin: 0 0 4px 0;
+            font-size: clamp(16px, 2.1vw, 22px);
+            font-weight: 700;
+            opacity: 0.9;
+        }
+
+        .row {
+            display: flex;
+            justify-content: space-between;
+            margin: 3px 0;
+            gap: 10px;
+            font-size: clamp(16px, 2.2vw, 24px);
+            line-height: 1.35;
+        }
+
+        .value {
+            opacity: 0.9;
+            white-space: nowrap;
+        }
+
+        .muted {
+            opacity: 0.82;
+        }
+
+        #giftAlert {
+            position: absolute;
+            bottom: max(14px, env(safe-area-inset-bottom));
+            left: 50%;
+            transform: translateX(-50%);
+            width: min(92vw, 420px);
+            text-align: center;
+            font-size: clamp(16px, 2.2vw, 24px);
+            display: none;
+            opacity: 0.96;
+        }
+    </style>
+</head>
+<body>
+<div id="overlay">
+    <div class="block">
+        <p class="title">Top Fans</p>
+        <div id="list"></div>
+    </div>
+
+    <div class="block">
+        <p class="title">Stats</p>
+        <div id="statsLine" class="row muted"></div>
+    </div>
+
+    <div class="block">
+        <p class="title">Top Donadores</p>
+        <div id="giftList"></div>
+    </div>
+</div>
+
+<div id="giftAlert"></div>
+
+<audio id="alertSound" src="alert.mp3"></audio>
+
+<script>
+    const socket = io();
+
+    const list = document.getElementById('list');
+    const statsLine = document.getElementById('statsLine');
+    const giftList = document.getElementById('giftList');
+    const giftAlert = document.getElementById('giftAlert');
+    const alertSound = document.getElementById('alertSound');
+
+    function formatNumber(value) {
+        return new Intl.NumberFormat('es-ES').format(Number(value || 0));
+    }
+
+    socket.on('rankingUpdate', ranking => {
+        list.innerHTML = '';
+        ranking.forEach((user, index) => {
+            list.innerHTML += `<p class="row"><span>${index + 1}. ${user[0]}</span><span class="value">${formatNumber(user[1])}</span></p>`;
+        });
+    });
+
+    socket.on('statsUpdate', stats => {
+        statsLine.innerHTML = `
+            <span>C ${formatNumber(stats.totalComments)} · U ${formatNumber(stats.uniqueUsers)} · R ${formatNumber(stats.totalGifts)} · D ${formatNumber(stats.totalDiamonds)}</span>
+        `;
+    });
+
+    socket.on('giftRankingUpdate', ranking => {
+        giftList.innerHTML = '';
+        ranking.forEach((user, index) => {
+            giftList.innerHTML += `<p class="row"><span>${index + 1}. ${user[0]}</span><span class="value">${formatNumber(user[1])}</span></p>`;
+        });
+    });
+
+    socket.on('giftAlert', payload => {
+        giftAlert.innerText = `${payload.user} · ${payload.giftName} x${formatNumber(payload.count)} · ${formatNumber(payload.diamonds)} diamantes`;
+        giftAlert.style.display = 'block';
+        alertSound.play();
+
+        setTimeout(() => {
+            giftAlert.style.display = 'none';
+        }, 2500);
+    });
+</script>
+</body>
+</html>
